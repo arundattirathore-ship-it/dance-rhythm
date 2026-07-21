@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Upload — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><script src="js/site.js"></script><script>requireLogin();mount('Upload',`<span class="eyebrow">YOUR MOMENT, YOUR WAY</span><h1 class="page-title" style="font-size:42px">Share a performance</h1><p style="color:var(--muted)">Bring the stage to your community.</p><form id="uploadForm"><label class="upload-drop"><strong>Drop your video here</strong><span>or click to select from your device · MP4, MOV, WebM</span><br><span class="button small">Choose video</span><input id="videoFile" name="videoFile" type="file" accept="video/*"></label><video id="preview" class="upload-preview" controls hidden></video><section class="card" style="margin-top:18px"><div class="form-grid"><div class="field full"><label>Title</label><input name="title" required placeholder="Name this performance"></div><div class="field full"><label>Caption</label><textarea name="caption" placeholder="Tell the story behind your performance..."></textarea></div><div class="field"><label>Genre</label><select name="genre"><option>Dance</option><option>Vocal cover</option><option>Original song</option><option>Rap</option></select></div><div class="field"><label>Dance style</label><input name="danceStyle" placeholder="Hip-hop, contemporary..."></div><div class="field"><label>Song name</label><input name="songName" placeholder="What's playing?"></div><div class="field"><label>Visibility</label><select name="visibility"><option>Public</option><option>Followers only</option><option>Private draft</option></select></div><div class="field full"><label>Tags</label><input name="tags" placeholder="#dance #singing #challenge"></div></div><button id="submitBtn" class="button" style="margin-top:18px">Publish performance ✦</button><p id="status" style="margin-top:14px"></p></section></form>`);
+
+// Look elements up explicitly: a bare `status` would resolve to the legacy
+// window.status string, not this element.
+const form=document.getElementById('uploadForm');
+const fileInput=document.getElementById('videoFile');
+const previewEl=document.getElementById('preview');
+const submitBtn=document.getElementById('submitBtn');
+const msg=document.getElementById('status');
+
+fileInput.onchange=e=>{const f=e.target.files[0];if(f){previewEl.hidden=false;previewEl.src=URL.createObjectURL(f)}};
+
+form.onsubmit=e=>{
+  e.preventDefault();
+  if(!fileInput.files[0]){msg.style.color='var(--muted)';msg.textContent='Choose a video first.';return}
+
+  const data=new FormData(form);
+  data.set('uploader',localStorage.getItem('performiaUser')||'anonymous');
+
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/upload');
+  submitBtn.disabled=true;
+  msg.style.color='var(--muted)';
+  msg.textContent='Uploading… 0%';
+
+  xhr.upload.onprogress=ev=>{
+    if(ev.lengthComputable)msg.textContent=`Uploading… ${Math.round(ev.loaded/ev.total*100)}% (then YouTube processing…)`;
+  };
+
+  xhr.onload=()=>{
+    submitBtn.disabled=false;
+    let body={};
+    try{body=JSON.parse(xhr.responseText)}catch{}
+    if(xhr.status>=200&&xhr.status<300&&body.success!==false){
+      const vid=body.record&&body.record.youtubeVideoId;
+      msg.style.color='green';
+      msg.innerHTML=vid
+        ?`Published to YouTube · <a href="https://youtu.be/${vid}" target="_blank" rel="noopener">watch it</a>`
+        :(body.message||'Uploaded.');
+      form.reset();previewEl.hidden=true;
+    }else{
+      msg.style.color='crimson';
+      msg.textContent=body.error||`Upload failed (${xhr.status}).`;
+    }
+  };
+
+  xhr.onerror=()=>{
+    submitBtn.disabled=false;
+    msg.style.color='crimson';
+    msg.textContent='Could not reach the server. Is it still running?';
+  };
+
+  xhr.send(data);
+};
+</script></body></html>

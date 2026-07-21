@@ -1,0 +1,50 @@
+[
+  {
+    "id": "upload-1784549693168",
+    "uploader": "Artist",
+    "title": "fdsg",
+    "caption": "sdfg",
+    "genre": "Dance",
+    "danceStyle": "",
+    "songName": "sfdg",
+    "visibility": "Public",
+    "status": "published",
+    "youtubeVideoId": "5-vhc8yeV0c",
+    "createdAt": "2026-07-20T12:14:53.168Z",
+    "fileName": "WhatsApp Video 2026-07-20 at 5.31.39 PM.mp4",
+    "fileSize": 3152359,
+    "updatedAt": "2026-07-20T12:14:57.973Z"
+  },
+  {
+    "id": "upload-1784549303377",
+    "uploader": "Artist",
+    "title": "yes",
+    "caption": "testing",
+    "genre": "Dance",
+    "danceStyle": "fdg",
+    "songName": "fdg",
+    "visibility": "Public",
+    "status": "published",
+    "youtubeVideoId": "iYum_43LTsE",
+    "createdAt": "2026-07-20T12:08:23.377Z",
+    "fileName": "WhatsApp Video 2026-07-20 at 5.31.39 PM.mp4",
+    "fileSize": 3152359,
+    "updatedAt": "2026-07-20T12:08:27.480Z"
+  },
+  {
+    "id": "upload-1784549160020",
+    "uploader": "bhawani",
+    "title": "Performia test upload",
+    "caption": "Verifying the upload pipeline",
+    "genre": "Dance",
+    "danceStyle": "",
+    "songName": "",
+    "visibility": "Private draft",
+    "status": "published",
+    "youtubeVideoId": "9ZYYZQH0foQ",
+    "createdAt": "2026-07-20T12:06:00.020Z",
+    "fileName": "testvid.mp4",
+    "fileSize": 3152359,
+    "updatedAt": "2026-07-20T12:06:05.381Z"
+  }
+]
