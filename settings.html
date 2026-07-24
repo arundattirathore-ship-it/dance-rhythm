@@ -1,1 +1,39 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Settings — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><script src="js/site.js"></script><script>requireLogin();mount('Settings',`<span class="eyebrow">YOUR SPACE, YOUR RULES</span><h1 class="page-title" style="font-size:42px">Settings</h1><section class="settings card" style="margin-top:25px"><div class="setting"><div><b>Dark mode</b><p>Performia is easier on the eyes after rehearsal.</p></div><button class="switch">●</button></div><div class="setting"><div><b>Notifications</b><p>Likes, comments, mentions and collaboration invites.</p></div><button class="switch">●</button></div><div class="setting"><div><b>Language</b><p>English</p></div><button class="button ghost small">Change</button></div><div class="setting"><div><b>Privacy</b><p>Control who can find and interact with you.</p></div><button class="button ghost small">Manage</button></div><div class="setting"><div><b>Security</b><p>Password, connected accounts and sign-in activity.</p></div><button class="button ghost small">Review</button></div><div class="setting"><div><b style="color:#ff85bc">Delete account</b><p>This action cannot be undone.</p></div><button class="button ghost small">Delete</button></div></section>`)</script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Settings — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><script src="js/site.js"></script><script>requireLogin();mount('Settings',`<span class="eyebrow">YOUR SPACE, YOUR RULES</span><h1 class="page-title" style="font-size:42px">Settings</h1><section class="settings card" style="margin-top:25px"><div class="setting"><div><b>Security</b><p>Change your password.</p></div><button id="pwToggle" class="button ghost small">Review</button></div><form id="pwForm" hidden style="padding:14px 0 18px;max-width:320px;border-bottom:1px solid var(--line)"><div class="field"><label>New password</label><input name="password" type="password" required minlength="6" placeholder="6+ characters"></div><div class="field"><label>Confirm new password</label><input id="pwConfirm" type="password" required placeholder="Repeat password"></div><button class="button small" style="margin-top:10px">Save password</button><p id="pwMsg" style="margin:8px 0 0;font-size:12px"></p></form><div class="setting"><div><b>Session</b><p>Sign out of Performia on this device.</p></div><button id="logoutBtn" class="button ghost small">Log out</button></div></section>`);
+
+document.getElementById('logoutBtn').onclick=()=>logout();
+
+const pwToggle=document.getElementById('pwToggle');
+const pwForm=document.getElementById('pwForm');
+const pwMsg=document.getElementById('pwMsg');
+
+pwToggle.onclick=()=>{pwForm.hidden=!pwForm.hidden};
+
+pwForm.onsubmit=async e=>{
+  e.preventDefault();
+  const password=pwForm.password.value;
+  const confirm=document.getElementById('pwConfirm').value;
+  if(password!==confirm){pwMsg.style.color='crimson';pwMsg.textContent='Passwords do not match.';return}
+
+  pwMsg.style.color='var(--muted)';
+  pwMsg.textContent='Saving…';
+  try{
+    const r=await fetch('/api/auth/change-password',{
+      method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:`Bearer ${authToken()}`},
+      body:JSON.stringify({password})
+    });
+    const body=await r.json();
+    if(!r.ok||!body.success){
+      pwMsg.style.color='crimson';
+      pwMsg.textContent=body.error||'Could not update password.';
+      return;
+    }
+    pwMsg.style.color='green';
+    pwMsg.textContent='Password updated.';
+    pwForm.reset();
+  }catch{
+    pwMsg.style.color='crimson';
+    pwMsg.textContent='Could not reach the server. Is it running?';
+  }
+};
+</script></body></html>

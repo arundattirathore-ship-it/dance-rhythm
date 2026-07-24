@@ -23,6 +23,8 @@ const uploadsDbPath = path.join(dataDir, 'uploads.json');
 const MAX_UPLOAD_SIZE = Number(process.env.MAX_UPLOAD_SIZE || 200 * 1024 * 1024);
 const ALLOWED_EXTENSIONS = new Set(['.mp4', '.mov', '.webm', '.mkv']);
 const ALLOWED_MIME_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska']);
+const shortsCache = new Map(); // query -> { videos, expires } — cuts YouTube quota use on repeat explore-feed loads
+const SHORTS_CACHE_TTL_MS = 10 * 60 * 1000;
 
 function send(res, status, body, type = 'application/json') {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -31,6 +33,41 @@ function send(res, status, body, type = 'application/json') {
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
+}
+
+const videoAvailabilityCache = new Map(); // youtubeVideoId -> { available, expires }
+const VIDEO_AVAILABILITY_TTL_MS = 30 * 60 * 1000;
+
+// Drops records whose YouTube video was deleted/made private outside the app,
+// so a removed video doesn't keep showing in the feed. videos.list costs only
+// 1 quota unit total per batch (vs. 100 for a search), and results are cached.
+async function filterAvailableUploads(records) {
+  if (!key) return records;
+  const now = Date.now();
+  const idsToCheck = [...new Set(records.map(r => r.youtubeVideoId).filter(Boolean))]
+    .filter(id => {
+      const cached = videoAvailabilityCache.get(id);
+      return !cached || cached.expires <= now;
+    });
+
+  if (idsToCheck.length) {
+    try {
+      const params = new URLSearchParams({ part: 'id', id: idsToCheck.slice(0, 50).join(','), key });
+      const response = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
+      const data = await response.json();
+      const foundIds = new Set((data.items || []).map(item => item.id));
+      for (const id of idsToCheck) {
+        videoAvailabilityCache.set(id, { available: foundIds.has(id), expires: now + VIDEO_AVAILABILITY_TTL_MS });
+      }
+    } catch {
+      // Network hiccup: don't hide real content over a transient failure. Retry sooner.
+      for (const id of idsToCheck) {
+        if (!videoAvailabilityCache.has(id)) videoAvailabilityCache.set(id, { available: true, expires: now + 60000 });
+      }
+    }
+  }
+
+  return records.filter(r => (videoAvailabilityCache.get(r.youtubeVideoId) || { available: true }).available);
 }
 
 function loadUploads() {
@@ -125,6 +162,16 @@ function parseMultipart(req, headers) {
       resolve({ fields, files });
     });
 
+    req.on('error', reject);
+  });
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.setEncoding('utf8');
+    req.on('data', chunk => data += chunk);
+    req.on('end', () => resolve(data));
     req.on('error', reject);
   });
 }
@@ -395,9 +442,191 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // --- Supabase auth (REST, no SDK) ---
+  if (req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')) {
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const anonKey = process.env.SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !anonKey) {
+      return send(res, 500, { success: false, error: 'Missing SUPABASE_URL or SUPABASE_ANON_KEY. Add them to .env and restart.' });
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(await readBody(req));
+    } catch {
+      return send(res, 400, { success: false, error: 'Invalid request body.' });
+    }
+
+    const email = String(payload.email || '').trim();
+    const password = String(payload.password || '');
+    if (!email || !password) return send(res, 400, { success: false, error: 'Email and password are required.' });
+
+    const isRegister = url.pathname === '/api/auth/register';
+    const endpoint = isRegister
+      ? `${supabaseUrl}/auth/v1/signup`
+      : `${supabaseUrl}/auth/v1/token?grant_type=password`;
+
+    // Extra profile fields ride along as user metadata on signup.
+    const body = isRegister
+      ? {
+          email,
+          password,
+          data: {
+            name: String(payload.name || '').trim(),
+            username: String(payload.username || '').trim(),
+            role: String(payload.role || '').trim(),
+            country: String(payload.country || '').trim(),
+            language: String(payload.language || '').trim(),
+            genre: String(payload.genre || '').trim(),
+            danceStyle: String(payload.danceStyle || '').trim()
+          }
+        }
+      : { email, password };
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { apikey: anonKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        const detail = data.msg || data.error_description || data.message || data.error || 'Authentication failed.';
+        return send(res, response.status, { success: false, error: detail });
+      }
+
+      // Signup with email confirmation on returns a user but no session.
+      if (isRegister && !data.access_token) {
+        return send(res, 200, { success: true, needsConfirmation: true, message: 'Check your email to confirm your account, then log in.' });
+      }
+
+      const user = data.user || data;
+      return send(res, 200, {
+        success: true,
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.user_metadata?.name || '',
+          username: user.user_metadata?.username || ''
+        }
+      });
+    } catch (error) {
+      return send(res, 502, { success: false, error: `Could not reach Supabase: ${error.message}` });
+    }
+  }
+
+  if (url.pathname === '/api/auth/me') {
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const anonKey = process.env.SUPABASE_ANON_KEY;
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!supabaseUrl || !anonKey) return send(res, 500, { success: false, error: 'Supabase is not configured.' });
+    if (!token) return send(res, 401, { success: false, error: 'Not signed in.' });
+
+    try {
+      const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        headers: { apikey: anonKey, Authorization: `Bearer ${token}` }
+      });
+      const data = await response.json();
+      if (!response.ok) return send(res, 401, { success: false, error: 'Session expired. Please log in again.' });
+      const meta = data.user_metadata || {};
+      return send(res, 200, {
+        success: true,
+        user: {
+          id: data.id,
+          email: data.email,
+          name: meta.name || '',
+          username: meta.username || '',
+          role: meta.role || '',
+          country: meta.country || '',
+          language: meta.language || '',
+          genre: meta.genre || '',
+          danceStyle: meta.danceStyle || ''
+        }
+      });
+    } catch (error) {
+      return send(res, 502, { success: false, error: `Could not reach Supabase: ${error.message}` });
+    }
+  }
+
+  // Self-service password change: the caller's own access token is proof enough
+  // of identity, matching Supabase's own updateUser() flow (no old password needed).
+  if (req.method === 'POST' && url.pathname === '/api/auth/change-password') {
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const anonKey = process.env.SUPABASE_ANON_KEY;
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!supabaseUrl || !anonKey) return send(res, 500, { success: false, error: 'Supabase is not configured.' });
+    if (!token) return send(res, 401, { success: false, error: 'Not signed in.' });
+
+    let payload;
+    try {
+      payload = JSON.parse(await readBody(req));
+    } catch {
+      return send(res, 400, { success: false, error: 'Invalid request body.' });
+    }
+
+    const password = String(payload.password || '');
+    if (password.length < 6) return send(res, 400, { success: false, error: 'Password must be at least 6 characters.' });
+
+    try {
+      const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        method: 'PUT',
+        headers: { apikey: anonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        const detail = data.msg || data.error_description || data.message || 'Could not update password.';
+        return send(res, response.status, { success: false, error: detail });
+      }
+      return send(res, 200, { success: true, message: 'Password updated.' });
+    } catch (error) {
+      return send(res, 502, { success: false, error: `Could not reach Supabase: ${error.message}` });
+    }
+  }
+
+  // Serves uploaded-and-published records for the Home feed and Profile page.
+  // No ?uploader= : public feed (published + visibility Public only).
+  // With ?uploader=: that uploader's own published content, any visibility.
+  if (req.method === 'GET' && url.pathname === '/api/uploads') {
+    const uploader = url.searchParams.get('uploader');
+    const records = loadUploads().filter(r => r.status === 'published');
+    const filtered = uploader
+      ? records.filter(r => r.uploader === uploader)
+      : records.filter(r => r.visibility === 'Public');
+    const available = await filterAvailableUploads(filtered);
+    return send(res, 200, { success: true, uploads: available });
+  }
+
+  // "Trending" ranks real genres by how many Public uploads use them right
+  // now — no fabricated numbers. Reflects actual site activity, not a daily
+  // schedule; there's no external "trending hashtags" data source to pull from.
+  if (req.method === 'GET' && url.pathname === '/api/trending') {
+    const records = loadUploads().filter(r => r.status === 'published' && r.visibility === 'Public');
+    const counts = new Map();
+    for (const r of records) {
+      const tag = (r.genre || '').trim();
+      if (!tag) continue;
+      counts.set(tag, (counts.get(tag) || 0) + 1);
+    }
+    const trending = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([tag, count]) => ({ tag, count }));
+    return send(res, 200, { success: true, trending });
+  }
+
   if (url.pathname === '/api/youtube-shorts') {
     if (!key) return send(res, 500, { error: 'Missing YOUTUBE_API_KEY. Add it as an environment variable before starting the server.' });
     const query = (url.searchParams.get('query') || 'dance performance').slice(0, 100);
+    const cacheKey = query.toLowerCase();
+    const cached = shortsCache.get(cacheKey);
+    if (cached && cached.expires > Date.now()) {
+      return send(res, 200, { videos: cached.videos });
+    }
+
     const params = new URLSearchParams({
       part: 'snippet', type: 'video', maxResults: '12', q: `${query} shorts`, videoDuration: 'short',
       videoEmbeddable: 'true', safeSearch: 'moderate', key
@@ -411,20 +640,34 @@ const server = http.createServer(async (req, res) => {
         thumbnail: item.snippet.thumbnails.high?.url || item.snippet.thumbnails.medium?.url,
         publishedAt: item.snippet.publishedAt
       })).filter(video => video.id);
+      shortsCache.set(cacheKey, { videos, expires: Date.now() + SHORTS_CACHE_TTL_MS });
       return send(res, 200, { videos });
     } catch {
       return send(res, 502, { error: 'Could not reach YouTube. Check your network and API key restrictions.' });
     }
   }
 
+  const serveFile = f => {
+    fs.readFile(f, (readErr, data) => {
+      if (readErr) return send(res, 500, 'Server error', 'text/plain');
+      send(res, 200, data.toString(), mime[path.extname(f)] || 'application/octet-stream');
+    });
+  };
+
   let file = path.normalize(path.join(root, url.pathname === '/' ? 'index.html' : url.pathname));
   if (!file.startsWith(root)) return send(res, 403, 'Forbidden', 'text/plain');
+
   fs.stat(file, (err, stat) => {
-    if (err || !stat.isFile()) return send(res, 404, 'Not found', 'text/plain');
-    fs.readFile(file, (readErr, data) => {
-      if (readErr) return send(res, 500, 'Server error', 'text/plain');
-      send(res, 200, data.toString(), mime[path.extname(file)] || 'application/octet-stream');
-    });
+    if (err || !stat.isFile()) {
+      // Clean-URL support: /home resolves to home.html when there's no file extension.
+      if (path.extname(file)) return send(res, 404, 'Not found', 'text/plain');
+      const htmlFile = `${file}.html`;
+      return fs.stat(htmlFile, (err2, stat2) => {
+        if (err2 || !stat2.isFile()) return send(res, 404, 'Not found', 'text/plain');
+        serveFile(htmlFile);
+      });
+    }
+    serveFile(file);
   });
 });
 

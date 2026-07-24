@@ -1,1 +1,40 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tutorials — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><script src="js/site.js"></script><script>mount('Tutorials',`<span class="eyebrow">LEARN FROM THE COMMUNITY</span><h1 class="page-title" style="font-size:42px">Level up your craft</h1><p style="color:var(--muted)">From your first eight-count to the final vocal run.</p><div class="grid" style="margin-top:25px">${[['♬','Vocal warmups','Build a strong, flexible voice.'],['◌','Dance foundations','Groove, rhythm and body control.'],['♧','Stretch & recover','Feel good before and after movement.'],['✦','Choreo breakdowns','Learn the moves one count at a time.']].map(x=>`<article class="card"><div class="feature-icon">${x[0]}</div><h3>${x[1]}</h3><p>${x[2]}</p></article>`).join('')}</div><div class="section-head" style="margin-top:40px"><h3>Popular playlists</h3></div><section class="showcase"><article class="card creator"><img src="${images.studio}"><div><b>Hip-hop foundations</b><span>12 lessons · Beginner</span></div></article><article class="card creator"><img src="${images.sing}"><div><b>Find your mix voice</b><span>8 lessons · Intermediate</span></div></article><article class="card creator"><img src="${images.dance}"><div><b>Freestyle confidence</b><span>10 lessons · All levels</span></div></article></section>`)</script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tutorials — Performia</title><link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/reels.css"></head><body><script src="js/site.js"></script><script>
+mount('Tutorials',`<span class="eyebrow">LEARN FROM THE COMMUNITY</span><h1 class="page-title" style="font-size:42px">Level up your craft</h1><p style="color:var(--muted)">From your first eight-count to the final vocal run.</p><nav class="short-tabs" id="tutTabs" style="margin-top:22px"><button class="active" data-query="hip hop dance tutorial">Hip-hop</button><button data-query="vocal warm up tutorial">Vocal warmups</button><button data-query="dance fundamentals tutorial">Dance foundations</button><button data-query="dancer stretching routine">Stretch &amp; recover</button><button data-query="choreography tutorial breakdown">Choreo breakdowns</button></nav><div class="tut-grid" id="tutGrid"></div>`);
+
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const grid=document.getElementById('tutGrid');
+const tabs=document.querySelectorAll('#tutTabs button');
+
+async function loadCategory(query){
+  grid.innerHTML='<p style="color:var(--muted)">Finding tutorials…</p>';
+  try{
+    const r=await fetch(`/api/youtube-shorts?query=${encodeURIComponent(query)}`);
+    const body=await r.json();
+    if(!r.ok)throw new Error(body.error||'Could not load tutorials.');
+    if(!body.videos.length){grid.innerHTML='<p style="color:var(--muted)">No tutorials found for this category yet.</p>';return}
+    grid.innerHTML=body.videos.map(v=>`
+      <div class="tut-card" data-video-id="${encodeURIComponent(v.id)}" data-title="${esc(v.title)}">
+        <img src="${v.thumbnail}" alt="${esc(v.title)}">
+        <button class="play-btn" aria-label="Play video">▶</button>
+        <div class="tut-meta"><b>${esc(v.title)}</b><span>${esc(v.channel)}</span></div>
+      </div>`).join('');
+  }catch(error){
+    grid.innerHTML=`<p style="color:var(--muted)">${esc(error.message)}</p>`;
+  }
+}
+
+grid.addEventListener('click',e=>{
+  const card=e.target.closest('.tut-card');
+  if(!card||card.querySelector('iframe'))return;
+  const id=card.dataset.videoId;
+  const title=card.dataset.title;
+  card.innerHTML=`<iframe src="https://www.youtube.com/embed/${id}?autoplay=1" title="${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+});
+
+tabs.forEach(tab=>tab.addEventListener('click',()=>{
+  tabs.forEach(t=>t.classList.toggle('active',t===tab));
+  loadCategory(tab.dataset.query);
+}));
+
+loadCategory(tabs[0].dataset.query);
+</script></body></html>

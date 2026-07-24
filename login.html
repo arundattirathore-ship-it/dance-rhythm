@@ -1,1 +1,29 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Log in — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><div class="glow one"></div><main class="auth-wrap"><form class="auth-card" id="login"><a class="logo" href="index.html"><i>✦</i>Performia</a><h1>Welcome back</h1><p>Your stage has been waiting for you.</p><div class="field"><label>Email</label><input type="email" required placeholder="you@email.com"></div><div class="field"><label>Password</label><input type="password" required placeholder="Your password"></div><label class="check"><input type="checkbox"> Keep me signed in</label><button class="button" style="width:100%">Log in to Performia</button><p class="form-error"></p><p style="text-align:center;color:var(--muted);font-size:13px">New here? <a style="color:#ff91c4" href="register.html">Create your artist profile</a></p></form></main><script src="js/site.js"></script><script>document.querySelector('#login').onsubmit=e=>{e.preventDefault();localStorage.setItem('performiaUser','Artist');location='home.html'}</script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Log in — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><div class="glow one"></div><main class="auth-wrap"><form class="auth-card" id="login"><a class="logo" href="/"><i>✦</i>Performia</a><h1>Welcome back</h1><p>Your stage has been waiting for you.</p><div class="field"><label>Email</label><input name="email" type="email" required placeholder="you@email.com"></div><div class="field"><label>Password</label><input name="password" type="password" required placeholder="Your password"></div><label class="check"><input type="checkbox"> Keep me signed in</label><button class="button" id="submitBtn" style="width:100%">Log in to Performia</button><p class="form-error"></p><p style="text-align:center;color:var(--muted);font-size:13px">New here? <a style="color:#101416" href="/register">Create your artist profile</a></p></form></main><script src="js/site.js"></script><script>
+const form=document.getElementById('login');
+const submitBtn=document.getElementById('submitBtn');
+
+form.onsubmit=async e=>{
+  e.preventDefault();
+  const data=Object.fromEntries(new FormData(form));
+  submitBtn.disabled=true;
+  formMessage(form,'Signing in…');
+
+  try{
+    const r=await fetch('/api/auth/login',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email:data.email,password:data.password})
+    });
+    const body=await r.json();
+    if(!r.ok||!body.success){
+      submitBtn.disabled=false;
+      return formMessage(form,body.error||'Could not sign in.');
+    }
+    saveSession(body);
+    location.href='/home';
+  }catch{
+    submitBtn.disabled=false;
+    formMessage(form,'Could not reach the server. Is it running?');
+  }
+};
+</script></body></html>

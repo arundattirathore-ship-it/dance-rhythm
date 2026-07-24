@@ -1,14 +1,78 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Upload — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><script src="js/site.js"></script><script>requireLogin();mount('Upload',`<span class="eyebrow">YOUR MOMENT, YOUR WAY</span><h1 class="page-title" style="font-size:42px">Share a performance</h1><p style="color:var(--muted)">Bring the stage to your community.</p><form id="uploadForm"><label class="upload-drop"><strong>Drop your video here</strong><span>or click to select from your device · MP4, MOV, WebM</span><br><span class="button small">Choose video</span><input id="videoFile" name="videoFile" type="file" accept="video/*"></label><video id="preview" class="upload-preview" controls hidden></video><section class="card" style="margin-top:18px"><div class="form-grid"><div class="field full"><label>Title</label><input name="title" required placeholder="Name this performance"></div><div class="field full"><label>Caption</label><textarea name="caption" placeholder="Tell the story behind your performance..."></textarea></div><div class="field"><label>Genre</label><select name="genre"><option>Dance</option><option>Vocal cover</option><option>Original song</option><option>Rap</option></select></div><div class="field"><label>Dance style</label><input name="danceStyle" placeholder="Hip-hop, contemporary..."></div><div class="field"><label>Song name</label><input name="songName" placeholder="What's playing?"></div><div class="field"><label>Visibility</label><select name="visibility"><option>Public</option><option>Followers only</option><option>Private draft</option></select></div><div class="field full"><label>Tags</label><input name="tags" placeholder="#dance #singing #challenge"></div></div><button id="submitBtn" class="button" style="margin-top:18px">Publish performance ✦</button><p id="status" style="margin-top:14px"></p></section></form>`);
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Upload — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><script src="js/site.js"></script><script>requireLogin();mount('Upload',`<span class="eyebrow">YOUR MOMENT, YOUR WAY</span><h1 class="page-title" style="font-size:42px">Share a performance</h1><p style="color:var(--muted)">Bring the stage to your community.</p><form id="uploadForm"><label class="upload-drop" id="dropZone"><strong>Drop your video here</strong><span>or click to select from your device · MP4, MOV, WebM</span><br><span class="button small">Choose video</span><input id="videoFile" name="videoFile" type="file" accept="video/*"></label><div id="fileInfo" class="file-info" hidden><span id="fileInfoText"></span><button type="button" id="clearFile">Remove</button></div><video id="preview" class="upload-preview" controls hidden></video><section class="card" style="margin-top:18px"><div class="form-grid"><div class="field full"><label>Title</label><input name="title" required placeholder="Name this performance"></div><div class="field full"><label>Caption</label><textarea name="caption" placeholder="Tell the story behind your performance..."></textarea></div><div class="field"><label>Genre</label><select name="genre"><option>Dance</option><option>Vocal cover</option><option>Original song</option><option>Rap</option></select></div><div class="field"><label>Dance style</label><input name="danceStyle" placeholder="Hip-hop, contemporary..."></div><div class="field"><label>Song name</label><input name="songName" placeholder="What's playing?"></div><div class="field"><label>Visibility</label><select name="visibility"><option>Public</option><option>Followers only</option><option>Private draft</option></select></div><div class="field full"><label>Tags</label><input name="tags" placeholder="#dance #singing #challenge"></div></div><button id="submitBtn" class="button" style="margin-top:18px">Publish performance ✦</button><div id="progressWrap" hidden style="margin-top:16px"><div class="upload-bar"><div id="progressFill" class="upload-bar-fill"></div></div><p id="progressLabel" style="margin-top:8px;font-size:13px;color:var(--muted)"></p></div><p id="status" style="margin-top:14px"></p></section></form>`);
 
 // Look elements up explicitly: a bare `status` would resolve to the legacy
 // window.status string, not this element.
 const form=document.getElementById('uploadForm');
+const dropZone=document.getElementById('dropZone');
 const fileInput=document.getElementById('videoFile');
+const fileInfo=document.getElementById('fileInfo');
+const fileInfoText=document.getElementById('fileInfoText');
+const clearFileBtn=document.getElementById('clearFile');
 const previewEl=document.getElementById('preview');
 const submitBtn=document.getElementById('submitBtn');
+const progressWrap=document.getElementById('progressWrap');
+const progressFill=document.getElementById('progressFill');
+const progressLabel=document.getElementById('progressLabel');
 const msg=document.getElementById('status');
 
-fileInput.onchange=e=>{const f=e.target.files[0];if(f){previewEl.hidden=false;previewEl.src=URL.createObjectURL(f)}};
+// Mirrors server.js's MAX_UPLOAD_SIZE default — an early, instant check so
+// oversized files fail before a slow upload attempt, not after.
+const MAX_UPLOAD_SIZE=200*1024*1024;
+const ALLOWED_TYPES=['video/mp4','video/quicktime','video/webm','video/x-matroska'];
+
+function formatSize(bytes){
+  return bytes>1024*1024?`${(bytes/(1024*1024)).toFixed(1)} MB`:`${Math.round(bytes/1024)} KB`;
+}
+
+function handleFile(file){
+  if(!file)return;
+  if(ALLOWED_TYPES.length&&file.type&&!ALLOWED_TYPES.includes(file.type)){
+    msg.style.color='crimson';
+    msg.textContent='Only MP4, MOV, WebM, or MKV video files are supported.';
+    return;
+  }
+  if(file.size>MAX_UPLOAD_SIZE){
+    msg.style.color='crimson';
+    msg.textContent=`Video must be ${Math.round(MAX_UPLOAD_SIZE/(1024*1024))}MB or smaller.`;
+    return;
+  }
+  msg.textContent='';
+
+  const dt=new DataTransfer();
+  dt.items.add(file);
+  fileInput.files=dt.files;
+
+  fileInfoText.textContent=`${file.name} · ${formatSize(file.size)}`;
+  fileInfo.hidden=false;
+  previewEl.hidden=false;
+  previewEl.src=URL.createObjectURL(file);
+}
+
+fileInput.onchange=e=>handleFile(e.target.files[0]);
+
+clearFileBtn.onclick=()=>{
+  fileInput.value='';
+  fileInfo.hidden=true;
+  previewEl.hidden=true;
+  previewEl.removeAttribute('src');
+};
+
+['dragover','dragenter'].forEach(evt=>dropZone.addEventListener(evt,e=>{
+  e.preventDefault();
+  dropZone.classList.add('drag-active');
+}));
+['dragleave','dragend'].forEach(evt=>dropZone.addEventListener(evt,()=>{
+  dropZone.classList.remove('drag-active');
+}));
+dropZone.addEventListener('drop',e=>{
+  e.preventDefault();
+  dropZone.classList.remove('drag-active');
+  const file=e.dataTransfer.files[0];
+  if(file)handleFile(file);
+});
+
+let uploading=false;
+window.onbeforeunload=()=>uploading?'A performance is still uploading — leaving now will cancel it.':undefined;
 
 form.onsubmit=e=>{
   e.preventDefault();
@@ -19,25 +83,45 @@ form.onsubmit=e=>{
 
   const xhr=new XMLHttpRequest();
   xhr.open('POST','/api/upload');
+  uploading=true;
   submitBtn.disabled=true;
-  msg.style.color='var(--muted)';
-  msg.textContent='Uploading… 0%';
+  fileInput.disabled=true;
+  clearFileBtn.disabled=true;
+  msg.textContent='';
+  progressWrap.hidden=false;
+  progressFill.style.width='0%';
+  progressFill.classList.remove('indeterminate');
+  progressLabel.textContent='Uploading… 0%';
 
   xhr.upload.onprogress=ev=>{
-    if(ev.lengthComputable)msg.textContent=`Uploading… ${Math.round(ev.loaded/ev.total*100)}% (then YouTube processing…)`;
+    if(!ev.lengthComputable)return;
+    const pct=Math.round(ev.loaded/ev.total*100);
+    progressFill.style.width=`${pct}%`;
+    progressLabel.textContent=`Uploading… ${pct}%`;
+    if(pct>=100){
+      progressFill.classList.add('indeterminate');
+      progressLabel.textContent='Publishing to YouTube…';
+    }
   };
 
   xhr.onload=()=>{
+    uploading=false;
     submitBtn.disabled=false;
+    fileInput.disabled=false;
+    clearFileBtn.disabled=false;
+    progressWrap.hidden=true;
+    progressFill.classList.remove('indeterminate');
     let body={};
     try{body=JSON.parse(xhr.responseText)}catch{}
     if(xhr.status>=200&&xhr.status<300&&body.success!==false){
       const vid=body.record&&body.record.youtubeVideoId;
-      msg.style.color='green';
+      msg.style.color='';
       msg.innerHTML=vid
-        ?`Published to YouTube · <a href="https://youtu.be/${vid}" target="_blank" rel="noopener">watch it</a>`
+        ?`<div class="upload-success"><img src="https://i.ytimg.com/vi/${vid}/hqdefault.jpg" alt=""><div><b>Published!</b><br><a href="https://youtu.be/${vid}" target="_blank" rel="noopener">Watch it on YouTube ↗</a></div></div>`
         :(body.message||'Uploaded.');
-      form.reset();previewEl.hidden=true;
+      form.reset();
+      previewEl.hidden=true;
+      fileInfo.hidden=true;
     }else{
       msg.style.color='crimson';
       msg.textContent=body.error||`Upload failed (${xhr.status}).`;
@@ -45,7 +129,11 @@ form.onsubmit=e=>{
   };
 
   xhr.onerror=()=>{
+    uploading=false;
     submitBtn.disabled=false;
+    fileInput.disabled=false;
+    clearFileBtn.disabled=false;
+    progressWrap.hidden=true;
     msg.style.color='crimson';
     msg.textContent='Could not reach the server. Is it still running?';
   };

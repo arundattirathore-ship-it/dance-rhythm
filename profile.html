@@ -1,1 +1,32 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Profile — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><script src="js/site.js"></script><script>requireLogin();mount('Profile',`<div class="profile-cover"></div><section class="profile-info"><span class="avatar">A</span><div><h1>Artist</h1><p style="color:var(--muted);margin:5px 0">Singer &amp; dancer · Mumbai, India</p><button class="button small">Edit profile</button></div></section><div class="two-col"><article class="card"><h3>About</h3><p>Making room for every melody, movement and little moment of courage.</p><div class="chips" style="margin-top:15px"><span class="eyebrow">R&amp;B</span><span class="eyebrow">Hip-hop</span><span class="eyebrow">Vocal covers</span></div></article><article class="card"><h3>Artist stats</h3><p><b>128</b> followers · <b>84</b> following · <b>12</b> performances</p><p style="margin-top:12px">✦ Rising Creator &nbsp; ♬ Cover Star</p></article></div><div class="section-head"><h3>Recent performances</h3></div><section class="showcase"><article class="card creator"><img src="${images.dance}"><div><b>Practice flow</b><span>1.2k views · 86 likes</span></div></article><article class="card creator"><img src="${images.sing}"><div><b>Soft cover</b><span>982 views · 77 likes</span></div></article><article class="card creator"><img src="${images.studio}"><div><b>Studio moments</b><span>790 views · 51 likes</span></div></article></section>`)</script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Profile — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><script src="js/site.js"></script><script>requireLogin();
+const currentUser=localStorage.getItem('performiaUser')||'Artist';
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+mount('Profile',`<div class="profile-cover"></div><section class="profile-info"><span class="avatar">${esc(currentUser[0]||'A')}</span><div><h1>${esc(currentUser)}</h1><p id="subtitle" style="color:var(--muted);margin:5px 0">Loading…</p><button class="button small">Edit profile</button></div></section><div class="two-col"><article class="card"><h3>About</h3><div id="chips" class="chips" style="margin-top:5px"></div></article><article class="card"><h3>Artist stats</h3><p id="statLine"><b>0</b> performances</p></article></div><div class="section-head"><h3>Recent performances</h3></div><section class="showcase" id="showcase"><p style="color:var(--muted)">Loading your performances…</p></section>`);
+
+fetch('/api/auth/me',{headers:{Authorization:`Bearer ${authToken()}`}}).then(r=>r.json()).then(body=>{
+  if(!body.success)return;
+  const u=body.user;
+  document.getElementById('subtitle').textContent=[u.role,u.country].filter(Boolean).join(' · ')||'Artist';
+  const chips=[u.genre,u.danceStyle,u.language].filter(Boolean);
+  document.getElementById('chips').innerHTML=chips.length
+    ? chips.map(c=>`<span class="eyebrow">${esc(c)}</span>`).join('')
+    : '<span style="color:var(--muted);font-size:13px">No details added yet.</span>';
+}).catch(()=>{});
+
+fetch(`/api/uploads?uploader=${encodeURIComponent(currentUser)}`).then(r=>r.json()).then(body=>{
+  const showcase=document.getElementById('showcase');
+  const uploads=(body.success&&body.uploads)||[];
+  document.getElementById('statLine').innerHTML=`<b>${uploads.length}</b> performances`;
+  if(!uploads.length){
+    showcase.innerHTML='<p style="color:var(--muted)">No performances uploaded yet. <a href="/upload" style="color:#101416">Share your first one</a>.</p>';
+    return;
+  }
+  showcase.innerHTML=uploads.map(u=>`
+    <a class="card creator" href="https://youtu.be/${encodeURIComponent(u.youtubeVideoId)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">
+      <img src="https://i.ytimg.com/vi/${encodeURIComponent(u.youtubeVideoId)}/hqdefault.jpg">
+      <div><b>${esc(u.title)}</b><span>${esc(u.visibility||'Public')}</span></div>
+    </a>`).join('');
+}).catch(()=>{
+  document.getElementById('showcase').innerHTML='<p style="color:var(--muted)">Could not load your performances.</p>';
+});</script></body></html>

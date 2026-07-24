@@ -25,4 +25,13 @@ async function loadShorts(query) {
   }
 }
 tabs.forEach(tab => tab.addEventListener('click', () => { tabs.forEach(item => item.classList.toggle('active', item === tab)); loadShorts(tab.dataset.query); }));
-loadShorts('dance');
+
+// A sidebar hashtag link (e.g. /explore?query=Dance) lands here with a specific
+// term to search — skip the default tab in that case.
+const initialQuery = new URLSearchParams(location.search).get('query');
+if (initialQuery) {
+  tabs.forEach(item => item.classList.remove('active'));
+  loadShorts(initialQuery);
+} else {
+  loadShorts('dance');
+}

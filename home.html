@@ -1,1 +1,51 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><script src="js/site.js"></script><script>requireLogin();mount('Home',`<div class="feed-head"><div><span class="eyebrow">YOUR DAILY DOSE OF ART</span><h1>Good evening, Artist ✦</h1></div><a class="button small" href="upload.html">＋ Create</a></div><div class="stories">${['You','Maya','Aria','Kaito','Nia','Zayn'].map((x,i)=>`<div class="story"><i>${i?'✦':'＋'}</i>${x}</div>`).join('')}</div><section class="post"><div class="post-head"><span class="avatar">MJ</span><div><b>Maya Jones <span style="color:#ff82be">● Dancer</span></b><small>Hip-hop · 18 min ago</small></div></div><img src="${images.dance}" alt="Dance performance"><div class="post-body"><div class="post-actions"><button>♡</button><button>◌</button><button>↗</button><button style="margin-left:auto">♧</button></div><p><b>Maya Jones</b> <span>Leaving every doubt on the dancefloor. #DanceTheNight</span></p></div></section><section class="post"><div class="post-head"><span class="avatar">AJ</span><div><b>Aria James <span style="color:#53dfff">● Singer</span></b><small>Vocal cover · 1 hr ago</small></div></div><img src="${images.sing}" alt="Singer performance"><div class="post-body"><div class="post-actions"><button>♡</button><button>◌</button><button>↗</button><button style="margin-left:auto">♧</button></div><p><b>Aria James</b> <span>Late night cover for the souls that need it. ♫</span></p></div></section><section class="two-col" id="challenges"><article class="card challenge"><span class="eyebrow">WEEKLY CHALLENGE</span><h2>#NeonFootwork</h2><p>Learn the combo, make it yours, and climb the leaderboard.</p><a class="button ghost" href="explore.html">See challenge</a></article><article class="card" id="collab"><span class="eyebrow">OPEN COLLAB</span><h3>Find your next creative match</h3><p>Explore dancers and singers by genre, country, language and skill level.</p><a class="button small" href="explore.html">Find creators</a></article></section>`)</script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home — Performia</title><link rel="stylesheet" href="css/style.css"></head><body><script src="js/site.js"></script><script>requireLogin();mount('Home',`<div class="feed-head"><div><span class="eyebrow">YOUR DAILY DOSE OF ART</span><h1>Good evening, ${localStorage.getItem('performiaUser')||'Artist'} ✦</h1></div><a class="button small" href="/upload">＋ Create</a></div><div id="realFeed"></div><div class="section-head" style="margin-top:10px"><h3>Featured performer</h3></div><section class="post"><div class="post-head"><span class="avatar">AJ</span><div><b>Aria James <span style="color:#543d3b">● Singer</span></b><small>Original songs · London</small></div></div><img src="${images.sing}" alt="Aria James performing"><div class="post-body"><div class="post-actions"><button>♡</button><button>◌</button><button>↗</button><button style="margin-left:auto">♧</button></div><p><b>2,318 likes</b></p><p><b>Aria James</b> <span>New single dropping soon 🎤✨ #NewMusic</span></p></div></section><section class="post"><div class="post-head"><span class="avatar">RH</span><div><b>Rhythm House <span style="color:#543d3b">● Hip-hop crew</span></b><small>Seoul</small></div></div><img src="${images.dance}" alt="Rhythm House performing"><div class="post-body"><div class="post-actions"><button>♡</button><button>◌</button><button>↗</button><button style="margin-left:auto">♧</button></div><p><b>4,102 likes</b></p><p><b>Rhythm House</b> <span>New routine, fresh off rehearsal 🔥 #HipHop</span></p></div></section><section class="post"><div class="post-head"><span class="avatar">ZA</span><div><b>Zayn Ali <span style="color:#543d3b">● Dancer</span></b><small>Contemporary · Mumbai</small></div></div><img src="${images.studio}" alt="Zayn Ali performing"><div class="post-body"><div class="post-actions"><button>♡</button><button>◌</button><button>↗</button><button style="margin-left:auto">♧</button></div><p><b>1,764 likes</b></p><p><b>Zayn Ali</b> <span>Studio session before tomorrow's show ✨</span></p></div></section>`);
+
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Once a video has autoplayed in the feed it counts as "seen" — it won't show
+// again on a later visit. Tracked per-browser in localStorage (no backend
+// concept of "seen" exists yet, so this doesn't sync across devices).
+const SEEN_KEY='performiaSeenUploads';
+const getSeen=()=>new Set(JSON.parse(localStorage.getItem(SEEN_KEY)||'[]'));
+const markSeen=ids=>{
+  const seen=getSeen();
+  ids.forEach(id=>seen.add(id));
+  localStorage.setItem(SEEN_KEY,JSON.stringify([...seen]));
+};
+
+fetch('/api/uploads').then(r=>r.json()).then(body=>{
+  const feed=document.getElementById('realFeed');
+  if(!body.success||!body.uploads.length){
+    feed.innerHTML='<p style="color:var(--muted);text-align:center;padding:20px 0">No performances yet. <a href="/upload" style="color:#101416">Be the first to share one</a>.</p>';
+    return;
+  }
+  const seen=getSeen();
+  const unseen=body.uploads.filter(u=>!seen.has(u.id));
+  if(!unseen.length){
+    feed.innerHTML='<p style="color:var(--muted);text-align:center;padding:20px 0">You are all caught up — check back later for new performances.</p>';
+    return;
+  }
+
+  const initials=name=>(name||'?').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+  const timeAgo=iso=>{
+    const mins=Math.max(1,Math.round((Date.now()-new Date(iso))/60000));
+    if(mins<60)return `${mins} min ago`;
+    const hrs=Math.round(mins/60);
+    if(hrs<24)return `${hrs} hr ago`;
+    return `${Math.round(hrs/24)}d ago`;
+  };
+  feed.innerHTML=unseen.map(u=>`
+    <section class="post">
+      <div class="post-head">
+        <span class="avatar">${esc(initials(u.uploader))}</span>
+        <div><b>${esc(u.uploader)}</b><small>${esc(u.genre||'Performance')} · ${timeAgo(u.createdAt)}</small></div>
+      </div>
+      <iframe src="https://www.youtube.com/embed/${encodeURIComponent(u.youtubeVideoId)}?autoplay=1&mute=1&loop=1&playlist=${encodeURIComponent(u.youtubeVideoId)}" title="${esc(u.title)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+      <div class="post-body">
+        <div class="post-actions"><button>♡</button><button>◌</button><button>↗</button><button style="margin-left:auto">♧</button></div>
+        <p><b>${esc(u.title)}</b>${u.caption?` <span>${esc(u.caption)}</span>`:''}</p>
+      </div>
+    </section>`).join('');
+
+  markSeen(unseen.map(u=>u.id));
+}).catch(()=>{});</script></body></html>

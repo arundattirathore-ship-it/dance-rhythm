@@ -1,1 +1,37 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Join Performia</title><link rel="stylesheet" href="css/style.css"></head><body><main class="auth-wrap"><form class="auth-card" id="register"><a class="logo" href="index.html"><i>✦</i>Performia</a><h1>Start your artist era</h1><p>Create a profile and step into the global spotlight.</p><div class="form-grid"><div class="field"><label>Name</label><input required placeholder="Your name"></div><div class="field"><label>Username</label><input required placeholder="@yourhandle"></div><div class="field full"><label>Email</label><input type="email" required placeholder="you@email.com"></div><div class="field"><label>Password</label><input id="password" type="password" required minlength="6" placeholder="6+ characters"></div><div class="field"><label>Confirm password</label><input id="confirm" type="password" required placeholder="Repeat password"></div><div class="field"><label>Role</label><select><option>Singer</option><option>Dancer</option><option>Both</option></select></div><div class="field"><label>Country</label><input placeholder="India"></div><div class="field"><label>Language</label><input placeholder="English, Hindi"></div><div class="field"><label>Favourite genre</label><input placeholder="R&amp;B, K-pop..."></div><div class="field full"><label>Dance style (optional)</label><input placeholder="Hip-hop, ballet, contemporary..."></div><div class="field full"><label>Profile picture (optional)</label><input type="file" accept="image/*"></div></div><label class="check"><input id="terms" type="checkbox" required> I accept the community guidelines and terms.</label><button class="button" style="width:100%">Create my profile ✦</button><p class="form-error"></p><p style="text-align:center;color:var(--muted);font-size:13px">Already a member? <a style="color:#ff91c4" href="login.html">Log in</a></p></form></main><script src="js/site.js"></script><script>document.querySelector('#register').onsubmit=e=>{e.preventDefault();if(document.querySelector('#password').value!==document.querySelector('#confirm').value)return formMessage(e.target,'Passwords do not match.');localStorage.setItem('performiaUser','Artist');location='home.html'}</script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Join Performia</title><link rel="stylesheet" href="css/style.css"></head><body><main class="auth-wrap"><form class="auth-card" id="register"><a class="logo" href="/"><i>✦</i>Performia</a><h1>Start your artist era</h1><p>Create a profile and step into the global spotlight.</p><div class="form-grid"><div class="field"><label>Name</label><input name="name" required placeholder="Your name"></div><div class="field"><label>Username</label><input name="username" required placeholder="@yourhandle"></div><div class="field full"><label>Email</label><input name="email" type="email" required placeholder="you@email.com"></div><div class="field"><label>Password</label><input name="password" id="password" type="password" required minlength="6" placeholder="6+ characters"></div><div class="field"><label>Confirm password</label><input id="confirm" type="password" required placeholder="Repeat password"></div><div class="field"><label>Role</label><select name="role"><option>Singer</option><option>Dancer</option><option>Both</option></select></div><div class="field"><label>Country</label><input name="country" placeholder="India"></div><div class="field"><label>Language</label><input name="language" placeholder="English, Hindi"></div><div class="field"><label>Favourite genre</label><input name="genre" placeholder="R&amp;B, K-pop..."></div><div class="field full"><label>Dance style (optional)</label><input name="danceStyle" placeholder="Hip-hop, ballet, contemporary..."></div><div class="field full"><label>Profile picture (optional)</label><input type="file" accept="image/*"></div></div><label class="check"><input id="terms" type="checkbox" required> I accept the community guidelines and terms.</label><button class="button" id="submitBtn" style="width:100%">Create my profile ✦</button><p class="form-error"></p><p style="text-align:center;color:var(--muted);font-size:13px">Already a member? <a style="color:#101416" href="/login">Log in</a></p></form></main><script src="js/site.js"></script><script>
+const form=document.getElementById('register');
+const submitBtn=document.getElementById('submitBtn');
+
+form.onsubmit=async e=>{
+  e.preventDefault();
+  if(document.getElementById('password').value!==document.getElementById('confirm').value){
+    return formMessage(form,'Passwords do not match.');
+  }
+
+  const data=Object.fromEntries(new FormData(form));
+  submitBtn.disabled=true;
+  formMessage(form,'Creating your profile…');
+
+  try{
+    const r=await fetch('/api/auth/register',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(data)
+    });
+    const body=await r.json();
+    if(!r.ok||!body.success){
+      submitBtn.disabled=false;
+      return formMessage(form,body.error||'Could not create your profile.');
+    }
+    if(body.needsConfirmation){
+      submitBtn.disabled=false;
+      return formMessage(form,body.message);
+    }
+    saveSession(body);
+    location.href='/home';
+  }catch{
+    submitBtn.disabled=false;
+    formMessage(form,'Could not reach the server. Is it running?');
+  }
+};
+</script></body></html>
